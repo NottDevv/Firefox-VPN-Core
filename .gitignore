@@ -1,0 +1,16 @@
+# Go build output
+/dist/
+/out/
+*.exe
+*.test
+*.syso
+
+# Runtime data and local configuration
+/user-data/
+*.log
+
+# Editor and OS files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

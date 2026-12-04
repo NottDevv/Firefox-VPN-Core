@@ -1,0 +1,69 @@
+name: Core Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: core-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-build:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+            ext: .exe
+          - name: Linux x64
+            os: ubuntu-24.04
+            ext: ''
+          - name: macOS
+            os: macos-latest
+            ext: ''
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Verify source
+        run: |
+          go vet ./...
+          go test -count=1 -timeout=180s ./...
+
+      - name: Verify gVisor TUN stack
+        if: runner.os == 'Linux'
+        run: |
+          go vet -tags with_gvisor ./internal/tunstack/
+          go test -count=1 -tags with_gvisor -timeout=180s ./internal/tunstack/
+
+      - name: Generate Windows resources
+        if: runner.os == 'Windows'
+        shell: bash
+        run: APP_VERSION=0.0.0 go generate ./cmd/arman-vpn-core ./cmd/arman-vpn-tun
+
+      - name: Build core
+        shell: bash
+        run: |
+          mkdir -p dist
+          go build -trimpath -o "dist/firefox-vpn-core${{ matrix.ext }}" ./cmd/arman-vpn-core
+          go build -tags with_gvisor -trimpath -o "dist/firefox-vpn-tun${{ matrix.ext }}" ./cmd/arman-vpn-tun
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: firefox-vpn-core-${{ runner.os }}-${{ runner.arch }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
